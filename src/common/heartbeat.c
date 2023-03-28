@@ -241,6 +241,8 @@ ioHighResClock(void)
 	/* On RISC-V, the time control status register is read through the rdtime instruction */
 	/* If the performance counter needs to be used, use rdcycle instead */
 	__asm__ __volatile__("rdtime %0" : "=r"(value));
+#elif defined (_M_ARM64)
+    value = _ReadStatusReg (ARM64_PMCCNTR_EL0);
 #elif defined(_WIN32)
 	value = __rdtsc();
 #else
