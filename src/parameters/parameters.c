@@ -5,7 +5,13 @@
 #include <assert.h>
 #include <limits.h>
 #include <string.h>
-#include <unistd.h>
+#if defined(_WIN32)
+#  include <io.h>       /* e.g. _access, _read, _write */
+#  include <process.h>  /* e.g. _getpid */
+#  include <windows.h>  /* e.g. Sleep */
+#else
+#  include <unistd.h>
+#endif
 #ifdef __APPLE__
 # include <mach-o/dyld.h>
 # include <stdint.h>
