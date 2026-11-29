@@ -666,6 +666,37 @@ VMSpurOldSpaceGarbageCollectorTest >> testEphemeronsWithSameKeyNewSpaceOldSpace 
 ]
 
 { #category : 'tests' }
+VMSpurOldSpaceGarbageCollectorTest >> testFullGCGivesBackTheFreeEndOfSegmentZero [
+	"Segment 0 is never removed: a full GC cuts back its free end instead, as after moving
+	 all old objects to perm space, keeping growHeadroom free."
+
+	| segment sizeBefore keptObject anotherObject |
+	keptObject := self newObjectWithSlots: 10.
+	self keepObjectInVMVariable1: keptObject.
+	memory growHeadroom: 256 * 1024.
+	segment := memory segmentManager segments at: 0.
+	sizeBefore := segment segSize.
+
+	memory fullGC.
+
+	self assert: memory segmentManager numSegments equals: 1.
+	self assert: segment segSize < (sizeBefore - (1024 * 1024)).
+	self assert: segment segLimit \\ (64 * 1024) equals: 0.
+	self assert: memory totalFreeOldSpace >= (256 * 1024).
+	self
+		assert: memory getMemoryMap oldSpaceEnd
+		equals: segment segLimit - memory bridgeSize.
+	self assert: (memory segmentManager isValidSegmentBridge: (memory segmentManager bridgeAt: 0)).
+	self assert: (memory fetchPointer: 0 ofObject: self keptObjectInVMVariable1) equals: memory nilObject.
+
+	"The heap still works: allocate and collect again."
+	anotherObject := self newObjectWithSlots: 1000.
+	self deny: anotherObject equals: nil.
+	memory fullGC.
+	self assert: (memory numSlotsOf: self keptObjectInVMVariable1) equals: 10
+]
+
+{ #category : 'tests' }
 VMSpurOldSpaceGarbageCollectorTest >> testGrowOldSpace [
 
 	| freespace freespace2 slotsNumber anObjectOop |

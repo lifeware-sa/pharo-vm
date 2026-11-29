@@ -663,6 +663,45 @@ SpurSegmentManager >> shrinkObjectMemory: delta [
 	 self removeSegment: emptySeg] repeat
 ]
 
+{ #category : 'growing/shrinking memory' }
+SpurSegmentManager >> shrinkLastSegmentBy: delta [
+	"Give back to the OS up to delta bytes of the free chunk at the end of the last segment, by
+	 cutting the segment back; it keeps its objects. shrinkObjectMemory: frees only empty
+	 segments, and segment 0 is never empty, so without this its free tail stays allocated,
+	 e.g. after moving all old objects to perm space. Cut the way prepareForSnapshot does,
+	 on a 64 KB boundary (the allocation granularity on Windows, whole pages elsewhere).
+	 Answer if any memory was given back."
+	<inline: false>
+	<var: #delta type: #usqInt>
+	<var: #seg type: #'SpurSegmentInfo *'>
+	<var: #chunkStart type: #usqInt>
+	<var: #newLimit type: #usqInt>
+	<var: #releasedBytes type: #usqInt>
+	| seg chunk chunkStart newLimit releasedBytes |
+	seg := self addressOf: (segments at: numSegments - 1).
+	chunk := manager findLargestFreeChunk.
+	(chunk isNil
+	 or: [(manager addressAfter: chunk) ~= (seg segLimit - manager bridgeSize)]) ifTrue:
+		[^false].
+	chunkStart := manager startOfObject: chunk.
+	"Keep a free chunk of at least two allocation units before the bridge."
+	newLimit := (seg segLimit - delta) max: chunkStart + manager bridgeSize + (2 * manager allocationUnit).
+	newLimit := newLimit + 16rFFFF bitClear: 16rFFFF.
+	newLimit >= seg segLimit ifTrue:
+		[^false].
+	releasedBytes := seg segLimit - newLimit.
+	manager detachFreeObject: chunk.
+	seg segSize: newLimit - seg segStart.
+	totalHeapSizeIncludingBridges := totalHeapSizeIncludingBridges - releasedBytes.
+	self bridgeFrom: seg to: nil.
+	manager setLastSegment: seg.
+	manager addFreeChunkWithBytes: newLimit - manager bridgeSize - chunkStart at: chunkStart.
+	"Last: the old bridge was in the released memory."
+	manager sqReleaseMemorySegmentTailAt: newLimit asVoidPointer OfSize: releasedBytes.
+	manager checkFreeSpace: GCModeFreeSpace.
+	^true
+]
+
 { #category : 'pinning' }
 SpurSegmentManager >> someSegmentContainsPinned [
 	0 to: numSegments - 1 do:

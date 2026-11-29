@@ -39,6 +39,9 @@
  * start of the region and assign its size through asp.
  */
 extern void sqDeallocateMemorySegmentAtOfSize(void *addr, sqInt sz);
+/* Give back to the OS the end of a segment, [addr, addr + sz), addr a multiple of 64 KB.
+ * The segment keeps the memory before addr. */
+extern void sqReleaseMemorySegmentTailAtOfSize(void *addr, sqInt sz);
 
 /* Platform-dependent memory size adjustment macro. */
 

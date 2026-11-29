@@ -253,6 +253,14 @@ sqAllocateMemoryExactlyAt(void *address, usqInt size)
 /* Deallocate a region of memory previously allocated by
  * sqAllocateMemorySegmentOfSizeAboveAllocatedSizeInto.  Cannot fail.
  */
+/* Give back to the OS the end of a segment. */
+void
+sqReleaseMemorySegmentTailAtOfSize(void *addr, sqInt sz)
+{
+	if (munmap(addr, sz) != 0)
+		logErrorFromErrno("sqReleaseMemorySegmentTailAtOfSize munmap");
+}
+
 void
 sqDeallocateMemorySegmentAtOfSize(void *addr, sqInt sz)
 {
