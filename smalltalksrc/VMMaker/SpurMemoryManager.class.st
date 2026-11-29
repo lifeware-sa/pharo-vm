@@ -2707,6 +2707,13 @@ SpurMemoryManager >> attemptToShrink [
 			 totalFreeOldSpace > growHeadroom and: [
 					 segmentManager shrinkObjectMemory:
 						 (totalFreeOldSpace - growHeadroom max: growHeadroom) ] ])
+		ifTrue: [ statistics incrementShrinkMemory ].
+
+	"Only empty segments are freed above, and segment 0 is never empty: give back the free
+	 tail of the last segment too (e.g. segment 0 after all old objects moved to perm space)."
+	(totalFreeOldSpace > shrinkThreshold and: [
+			 totalFreeOldSpace > growHeadroom and: [
+					 segmentManager shrinkLastSegmentBy: totalFreeOldSpace - growHeadroom ] ])
 		ifTrue: [ statistics incrementShrinkMemory ]
 ]
 
@@ -12705,6 +12712,13 @@ SpurMemoryManager >> splObj: index [
 SpurMemoryManager >> splObj: index put: anObject [
 	"Set one of the objects in the SpecialObjectsArray"
 	self storePointer: index ofObject: specialObjectsOop withValue: anObject
+]
+
+{ #category : 'simulation only' }
+SpurMemoryManager >> sqReleaseMemorySegmentTailAt: startAddress OfSize: ammount [
+	"Give back to the OS the end of a segment, from startAddress (a multiple of 64 KB).
+	 A nop in the simulator."
+	<doNotGenerate>
 ]
 
 { #category : 'simulation only' }

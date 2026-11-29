@@ -358,6 +358,15 @@ unmap:
 	return 0;
 }
 
+/* Give back to the OS the end of a segment: decommit it. The address range stays reserved
+ * (Windows releases only whole reservations, which sqDeallocateMemorySegmentAtOfSize does). */
+void
+sqReleaseMemorySegmentTailAtOfSize(void *addr, sqInt sz)
+{
+	if (!VirtualFree(addr, sz, MEM_DECOMMIT))
+		logWarn("Unable to decommit %" PRIuSQINT " bytes at %p, Error: %lu", sz, addr, GetLastError());
+}
+
 /* Deallocate a region of memory previously allocated by
  * sqAllocateMemorySegmentOfSizeAboveAllocatedSizeInto.  Cannot fail.
  */
