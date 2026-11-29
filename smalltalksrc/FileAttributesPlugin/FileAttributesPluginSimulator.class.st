@@ -46,6 +46,12 @@ Class {
 	#category : #FileAttributesPlugin
 }
 
+{ #category : #'simulation support' }
+FileAttributesPluginSimulator >> faInitialiseModule [
+	"The simulator checks the session id with interpreterProxy getThisSessionID."
+	^true
+]
+
 { #category : #translation }
 FileAttributesPluginSimulator class >> shouldBeTranslated [
 "This class should not be translated"
