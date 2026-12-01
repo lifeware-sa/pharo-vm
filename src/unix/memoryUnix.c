@@ -241,7 +241,7 @@ sqAllocateMemory(usqInt minHeapSize, usqInt desiredHeapSize, usqInt desiredBaseA
 int
 sqAllocateMemoryExactlyAt(void *address, usqInt size)
 {
-	void *alloc = mmap(address, size, MAP_PROT, MAP_FLAGS | MAP_FIXED_NOREPLACE, devZero, 0);
+	void *alloc = mmap(address, size, MAP_PROT, MAP_FLAGS | MAP_FIXED_NOREPLACE, -1, 0);
 
 	if (alloc == address)
 		return 1;
