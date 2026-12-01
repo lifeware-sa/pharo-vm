@@ -101,6 +101,41 @@ ComposedImageReader >> loadUsingReadPermanentSpaceFile: imageFileName dataSize: 
 	^ bytesRead
 ]
 
+{ #category : 'perm - space' }
+ComposedImageReader >> mapPermanentSpaceFromImage: imageFileName at: baseAddress bytes: dataSize [
+
+	"Map the perm space data file copy-on-write at its saved address instead of reading it,
+	 so that VMs started on the same image share its pages until they write them.
+	 Only if the platform says yes (sqShouldMapPermSpace) and perm space is not allocated yet.
+	 The platform gives the end of the perm space region: it can be after the end of the data,
+	 so that the perm space can grow in place.
+	 Answer whether the file is mapped; if not, the caller reads it as before."
+
+	<inline: false>
+	<var: #baseAddress type: #'void*'>
+	<var: #dataSize type: #'size_t'>
+	<var: #fileName type: #'char *'>
+	<var: #permSpaceLimit type: #usqInt>
+	| fileName permSpaceLimit |
+
+	self simulationOnly: [ ^ false ].
+
+	self sqShouldMapPermSpace ifFalse: [ ^ false ].
+	objectMemory getMemoryMap permSpaceStart = 0 ifFalse: [ ^ false ].
+
+	"A statement of its own: permSpaceDataFileInImage: is inlined and does not translate as an argument."
+	fileName := self permSpaceDataFileInImage: imageFileName.
+	permSpaceLimit := 0.
+	(self sqMapPermSpaceFile: fileName _: baseAddress _: dataSize _: (self addressOf: permSpaceLimit))
+		ifFalse: [ ^ false ].
+
+	objectMemory getMemoryMap
+		permSpaceStart: (self cCoerceSimple: baseAddress to: #sqInt);
+		permSpaceEnd: (self cCoerceSimple: permSpaceLimit to: #sqInt).
+	objectMemory setPermSpaceFreeStart: (self cCoerceSimple: baseAddress to: #sqInt) + dataSize.
+	^ true
+]
+
 { #category : 'reading' }
 ComposedImageReader >> readDataFromFileName: fullFileName startingAt: startingAddress bytes: bytesToRead [
 
@@ -303,6 +338,13 @@ ComposedImageReader >> readPermanentSpaceFromImageFile: imageFileName header: aH
 
 	"There is nothing to load, the PermSpace was empty when saving"
 	permSpaceMetadata dataSize = 0 ifTrue: [ ^ 0 ].
+
+	"Map the perm space file copy-on-write if the platform can, otherwise load it below"
+	(self
+		mapPermanentSpaceFromImage: imageFileName
+		at: (self cCoerceSimple: permSpaceMetadata startAddress to: #'void *')
+		bytes: permSpaceMetadata dataSize)
+			ifTrue: [ ^ permSpaceMetadata dataSize ].
 
 	"Images saved before having fileSize in the metadata should be read"
 	(objectMemory getUseMMapWhenPossible and: [ permSpaceMetadata fileSize > 0 ])

@@ -1,6 +1,8 @@
 #include "pharovm/pharo.h"
 #include <sys/mman.h>
 #include <fcntl.h>
+#include <stdlib.h>
+#include <unistd.h>
 #include <signal.h>
 #include <errno.h>
 
@@ -258,3 +260,54 @@ sqDeallocateMemorySegmentAtOfSize(void *addr, sqInt sz)
 		logErrorFromErrno("sqDeallocateMemorySegment... munmap");
 }
 
+
+/* Copy-on-write mapping of the perm space data file of a composed image.
+ * The pages are shared with every process mapping the same file until a process writes one.
+ * (Windows maps a read-only view made writable on fault, because it charges commit for every page
+ * of a copy-on-write view; Unix does not.) If the file cannot be mapped, the VM reads it as before.
+ */
+int
+sqShouldMapPermSpace(void)
+{
+	return 1;
+}
+
+/* Map the perm space file at exactly address. Answer 1 and store the end of the perm space region
+ * in *endPointer, or answer 0 if the file is not mapped (the VM then reads it).
+ * The view ends on a page boundary, so that the perm space can grow in place by allocating exactly
+ * at its end: the end of the last page, past the end of the file, reads as zeros. */
+int
+sqMapPermSpaceFile(char *fileName, void *address, size_t size, usqInt *endPointer)
+{
+	int fd;
+	void *view;
+	size_t pageSize = (size_t) sysconf(_SC_PAGESIZE);
+	size = (size + pageSize - 1) & ~(pageSize - 1);
+
+	fd = open(fileName, O_RDONLY);
+	if (fd < 0) {
+		logErrorFromErrno("Could not open the perm space file to map it");
+		return 0;
+	}
+	/* No MAP_FIXED: never replace an existing mapping, only accept the exact address. */
+	view = mmap(address, size, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_FIXED_NOREPLACE, fd, 0);
+	close(fd);
+	if (view == MAP_FAILED) {
+		logErrorFromErrno("Could not map the perm space file");
+		return 0;
+	}
+	if (view != address) {
+		munmap(view, size);
+		logError("Could not map the perm space file at %p (got %p)", address, view);
+		return 0;
+	}
+	logInfo("Perm space mapped copy-on-write at %p (%lld bytes) from %s", address, (long long) size, fileName);
+	*endPointer = (usqInt) address + size;
+	return 1;
+}
+
+/* With a MAP_PRIVATE mapping the kernel copies a page it writes to: nothing to do. */
+EXPORT(void)
+sqEnsurePermWritable(void *start, size_t size)
+{
+}
