@@ -72,13 +72,6 @@ VMImageReadingTest >> initializeMinPermSpaceSize [
 { #category : 'utilities' }
 VMImageReadingTest >> loadImage [
 
-	self buildFreshSimulator.
-	
-	memory setUseMMapWhenPossible: useMMap.
-	minPermSpaceSize > 0 ifTrue: [ self initializeMinPermSpaceSize ].
-]
-
-{ #category : 'utilities' }
 	self loadImageWithMemoryManager: nil
 ]
 
@@ -86,18 +79,10 @@ VMImageReadingTest >> loadImage [
 VMImageReadingTest >> loadImageWithMemoryManager: aMemoryManagerOrNil [
 	"When aMemoryManagerOrNil is nil, the simulator creates its default memory manager."
 
-	environmentBuilder := VMSimulatedEnvironmentBuilder new.
-	environmentBuilder 
-		interpreterClass: self interpreterClass;
-		objectMemoryClass: self memoryClass;
-	 	initializationOptions: self initializationOptions;
-		wordSize: self wordSize;
-		useComposedImageFormatAsDefault: useComposedImageFormat.
-
-	environmentBuilder doBuildSimulator.
-
-	interpreter := environmentBuilder interpreter.
-	memory := environmentBuilder objectMemory.
+	self buildFreshSimulator.
+	
+	memory setUseMMapWhenPossible: useMMap.
+	minPermSpaceSize > 0 ifTrue: [ self initializeMinPermSpaceSize ].
 
 	aMemoryManagerOrNil ifNotNil: [
 		aMemoryManagerOrNil wordSize: self wordSize.
