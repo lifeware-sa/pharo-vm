@@ -995,6 +995,85 @@ VMPermanentSpaceMemoryTest >> testMovingAllOldObjectsKeepsThePermRememberedSetsS
 ]
 
 { #category : 'test - moving' }
+VMPermanentSpaceMemoryTest >> testMovingAllOldObjectsKeepsTheFrameOfASuspendedContext [
+	"A suspended process has its context married to the base frame of a stack page that is not the
+	 active one. A full GC keeps such a page only if it marks a context married to one of its frames,
+	 and it does not mark perm objects. If the move took the context to perm space, the full GC freed
+	 the page and the process resumed into a dead context (sender and pc nil)."
+
+	| method suspended process |
+	self setContextClassIntoClassTable.
+	"As in an image, the class of contexts is permanent: otherwise every perm context would be
+	 scanned to trace its class, which marks its page. The move of all old objects leaves this test class in old space."
+	memory moveToPermSpace: (memory classAtIndex: ClassMethodContextCompactIndex).
+	method := methodBuilder newMethod buildMethod.
+	suspended := self
+		             newSmallContextReceiver: memory nilObject
+		             method: method
+		             arguments: #(  )
+		             temporaries: #(  )
+		             ip: 10.
+	process := self newObjectWithSlots: 1 classIndex: (memory ensureBehaviorHash:
+			            (self newClassInOldSpaceWithSlots: 1 instSpec: memory nonIndexablePointerFormat)).
+	memory storePointer: 0 ofObject: process withValue: suspended.
+	self keepObjectInVMVariable1: process.
+	memory flushNewSpace.
+	process := self keptObjectInVMVariable1.
+	suspended := memory fetchPointer: 0 ofObject: process.
+
+	interpreter stackPages markStackPageMostRecentlyUsed: (interpreter makeBaseFrameFor: suspended).
+	interpreter marryContextInNewStackPageAndInitializeInterpreterRegisters: (self
+			 newSmallContextReceiver: memory nilObject
+			 method: (memory fetchPointer: MethodIndex ofObject: suspended)
+			 arguments: #(  )
+			 temporaries: #(  )
+			 ip: 10).
+
+	memory moveToPermSpaceAllOldObjects.
+	memory fullGC.
+
+	process := self keptObjectInVMVariable1.
+	self assert: (memory isPermanent: process).
+	self assert: (interpreter isStillMarriedContext: (memory fetchPointer: 0 ofObject: process))
+]
+
+{ #category : 'test - moving' }
+VMPermanentSpaceMemoryTest >> testFullGCKeepsTheFrameOfAPermanentContext [
+	"Older versions of primitive 93 moved contexts to perm space, and images made with them still
+	 have some. A process that resumes marries its perm context to a frame again. The full GC does
+	 not mark perm objects, so it must keep the page of that frame anyway."
+
+	| method context permanentContext |
+	self setContextClassIntoClassTable.
+	memory moveToPermSpace: (memory classAtIndex: ClassMethodContextCompactIndex).
+	method := memory moveToPermSpace: methodBuilder newMethod buildMethod.
+	context := self
+		           newSmallContextReceiver: memory nilObject
+		           method: method
+		           arguments: #(  )
+		           temporaries: #(  )
+		           ip: 10.
+	permanentContext := self
+		                    newPermanentSpaceObjectWithSlots: (memory numSlotsOf: context)
+		                    format: memory indexablePointersFormat
+		                    classIndex: ClassMethodContextCompactIndex.
+	0 to: ReceiverIndex do: [ :i |
+		memory storePointer: i ofObject: permanentContext withValue: (memory fetchPointer: i ofObject: context) ].
+
+	interpreter stackPages markStackPageMostRecentlyUsed: (interpreter makeBaseFrameFor: permanentContext).
+	interpreter marryContextInNewStackPageAndInitializeInterpreterRegisters: (self
+			 newSmallContextReceiver: memory nilObject
+			 method: method
+			 arguments: #(  )
+			 temporaries: #(  )
+			 ip: 10).
+
+	memory fullGC.
+
+	self assert: (interpreter isStillMarriedContext: permanentContext)
+]
+
+{ #category : 'test - moving' }
 VMPermanentSpaceMemoryTest >> testMovingAnObjectReferencingAYoungOnePutsInRememberedSet [
 
 	| permanentObject youngObject rootObject|
