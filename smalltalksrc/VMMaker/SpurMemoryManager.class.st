@@ -6265,6 +6265,7 @@ SpurMemoryManager >> globalGarbageCollect [
 
 	"self validateObjectMemory."
 	
+	segmentManager checkSegmentWalks: 1.
 	"Mark objects /before/ scavenging, to empty the rememberedTable of unmarked roots."
 	self markObjects: true.
 	gcMarkEndUsecs := coInterpreter ioUTCMicrosecondsNow.
@@ -6281,7 +6282,9 @@ SpurMemoryManager >> globalGarbageCollect [
 	compactionStartUsecs := coInterpreter ioUTCMicrosecondsNow.
 	segmentManager prepareForGlobalSweep. "for notePinned:"
 	compactor compact.
+	segmentManager checkSegmentWalks: 2.
 	self attemptToShrink.
+	segmentManager checkSegmentWalks: 3.
 	self setHeapSizeAtPreviousGC.
 
 	self assert: self validObjStacks.
@@ -6374,6 +6377,7 @@ SpurMemoryManager >> growOldSpaceByAtLeast: minAmmount callingOperation: aString
 					= (segInfo segLimit - self bridgeSize).
 				self checkFreeSpace: GCModeFreeSpace.
 				segmentManager checkSegments.
+				segmentManager checkSegmentWalks: 5.
 				interval := coInterpreter ioUTCMicrosecondsNow - start.
 				interval > statistics statMaxAllocSegmentTime ifTrue: [
 					statistics statMaxAllocSegmentTime: interval ].
@@ -12131,7 +12135,9 @@ SpurMemoryManager >> scavengingGCTenuringIf: tenuringCriterion [
 
 	gcStartUsecs := coInterpreter ioUTCMicrosecondsNow.
 
+	(self statScavenges bitAnd: 15) = 0 ifTrue: [segmentManager checkSegmentWalks: 7].
 	self doScavenge: tenuringCriterion.
+	(self statScavenges bitAnd: 15) = 0 ifTrue: [segmentManager checkSegmentWalks: 8].
 
 	statistics incrementScavenges.
 	statistics statGCEndUsecs: coInterpreter ioUTCMicrosecondsNow.

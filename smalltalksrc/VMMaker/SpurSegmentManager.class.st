@@ -592,7 +592,8 @@ SpurSegmentManager >> removeSegment: emptySeg [
 	self bridgeFrom: (self addressOf: (segments at: i - 1))
 		to: (i <= (numSegments - 1) ifTrue: [self addressOf: (segments at: i)]).
 
-	manager setLastSegment: (self addressOf: (segments at: numSegments - 1))
+	manager setLastSegment: (self addressOf: (segments at: numSegments - 1)).
+	self checkSegmentWalks: 6
 ]
 
 { #category : 'accessing' }
@@ -604,6 +605,43 @@ SpurSegmentManager >> segmentContainingObj: objOop [
 		objOop >= (segments at: i) segStart ifTrue:
 			[^self addressOf: (segments at: i)]].
 	^nil
+]
+
+{ #category : 'debug support' }
+SpurSegmentManager >> checkSegmentWalks: phase [
+	"DIAGNOSTIC (branch diag/segment-walk-check, not for production): every segment must parse,
+	 object after object, exactly up to its bridge. Crashes of 2026-12-04 and 2026-12-07 had a
+	 headerless gap before a bridge (0x448 and 0x388 bytes), which made the compactor derail.
+	 Abort as soon as a walk misses its bridge, so that the crash dump shows which operation
+	 (phase) left the gap. Phases: 1 fullGC entry, 2 after compact, 3 after attemptToShrink,
+	 4 after shrinkLastSegmentBy:, 5 after addSegmentOfSize:, 6 after removeSegment:,
+	 7 before a scavenge, 8 after a scavenge."
+	<inline: false>
+	<var: #seg type: #'SpurSegmentInfo *'>
+	<var: #bridge type: #usqInt>
+	<var: #obj type: #usqInt>
+	<var: #prev type: #usqInt>
+	<var: #prevPrev type: #usqInt>
+	| seg bridge obj prev prevPrev |
+	0 to: numSegments - 1 do:
+		[:i|
+		 seg := self addressOf: (segments at: i).
+		 bridge := self bridgeFor: seg.
+		 prev := prevPrev := 0.
+		 obj := manager objectStartingAt: seg segStart.
+		 [obj < bridge] whileTrue:
+			[prevPrev := prev.
+			 prev := obj.
+			 obj := manager objectStartingAt: (manager addressAfter: obj)].
+		 (obj ~= bridge or: [(manager isSegmentBridge: bridge) not]) ifTrue:
+			[self logError: 'segment walk broken: phase %ld segment %ld' _: phase _: i.
+			 self logError: 'segStart %p segLimit %p' _: (self cCoerce: seg segStart to: #'void *') _: (self cCoerce: seg segLimit to: #'void *').
+			 self logError: 'walk reached %p, bridge %p' _: (self cCoerce: obj to: #'void *') _: (self cCoerce: bridge to: #'void *').
+			 prevPrev ~= 0 ifTrue:
+				[self logError: 'entity %p header %p' _: (self cCoerce: prevPrev to: #'void *') _: (self cCoerce: (manager longAt: prevPrev) to: #'void *')].
+			 prev ~= 0 ifTrue:
+				[self logError: 'entity %p header %p' _: (self cCoerce: prev to: #'void *') _: (self cCoerce: (manager longAt: prev) to: #'void *')].
+			 self error: 'segment walk broken (diag/segment-walk-check)']]
 ]
 
 { #category : 'growing/shrinking memory' }
@@ -699,6 +737,7 @@ SpurSegmentManager >> shrinkLastSegmentBy: delta [
 	"Last: the old bridge was in the released memory."
 	manager sqReleaseMemorySegmentTailAt: newLimit asVoidPointer OfSize: releasedBytes.
 	manager checkFreeSpace: GCModeFreeSpace.
+	self checkSegmentWalks: 4.
 	^true
 ]
 
