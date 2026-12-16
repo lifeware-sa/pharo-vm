@@ -175,6 +175,7 @@ sqInt crashInThisOrAnotherThread(sqInt flags);
 sqInt ioSeconds(void);
 sqInt ioSecondsNow(void);
 sqInt ioRelinquishProcessorForMicroseconds(sqInt microSeconds);
+sqInt ioProcessEvents(void);
 
 #if STACKVM
 /* thread subsystem support for e.g. sqExternalSemaphores.c */
